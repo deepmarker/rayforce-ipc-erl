@@ -39,7 +39,7 @@ encode_value(Value, Depth) when is_boolean(Value) -> encode_value({bool, Value},
 encode_value(Value, Depth) when is_integer(Value) -> encode_value({i64, Value}, Depth);
 encode_value(Value, Depth) when is_float(Value) -> encode_value({f64, Value}, Depth);
 encode_value(Value, Depth) when is_binary(Value) -> encode_value({str, Value}, Depth);
-encode_value({atom_flags, Flags, {Type, Scalar}}, _) when is_integer(Flags), Flags >= 0, Flags =< 255 ->
+encode_value({atom_flags, Flags, {Type, Scalar}}, _) when is_integer(Flags), Flags band 255 =:= Flags ->
     atom_value(Type, Scalar, Flags);
 encode_value({error, Code, Message}, _) when is_binary(Code), byte_size(Code) =< 7, is_binary(Message) ->
     Size = min(byte_size(Message), 255),
@@ -94,7 +94,7 @@ encode_scalar(Type, Value) ->
                 true -> <<Value:Bits/little-signed>>;
                 false -> invalid({out_of_range, Type})
             end;
-        {_, 1, unsigned} when is_integer(Value), Value >= 0, Value < 256 -> <<Value>>;
+        {_, 1, unsigned} when is_integer(Value), Value band 255 =:= Value -> <<Value>>;
         {_, Bytes, float} when is_float(Value) -> <<Value:(Bytes * 8)/little-float>>;
         {_, Bytes, float} when is_tuple(Value) ->
             Bits = Bytes * 8,

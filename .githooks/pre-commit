@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+if ! command -v elp >/dev/null 2>&1; then
+    echo "pre-commit: install Erlang Language Platform (elp) to run checks." >&2
+    exit 1
+fi
+
+scratch_root="$HOME/.cache/codex/scratch"
+mkdir -p "$scratch_root"
+scratch=$(mktemp -d "$scratch_root/rayforce-elp-hook.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$scratch/project" "$scratch/tmp"
+export TMPDIR="$scratch/tmp"
+
+# Check the index, including partial staging, without touching editor buffers.
+tree=$(git write-tree)
+git archive --format=tar -o "$scratch/index.tar" "$tree"
+tar -xf "$scratch/index.tar" -C "$scratch/project"
+
+if ! elp --color never lint --project "$scratch/project" --rebar --no-connect \
+    --include-erlc-diagnostics --include-eqwalizer-diagnostics \
+    --severity warning --format json >"$scratch/diagnostics"; then
+    cat "$scratch/diagnostics" >&2
+    exit 1
+fi
+
+# ELP can return success when it reports warnings.
+if [ -s "$scratch/diagnostics" ]; then
+    cat "$scratch/diagnostics" >&2
+    exit 1
+fi

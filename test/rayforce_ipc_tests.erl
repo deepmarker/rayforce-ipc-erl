@@ -94,13 +94,7 @@ live_round_trip(Executable) ->
         after rayforce_ipc:close(Socket)
         end
     after
-        case erlang:port_info(Process) of
-            undefined -> ok;
-            _ ->
-                {os_pid, OsPid} = erlang:port_info(Process, os_pid),
-                _ = os:cmd("kill -TERM " ++ integer_to_list(OsPid)),
-                port_close(Process)
-        end
+        stop_process(Process)
     end.
 
 live_rayforce_client(Executable) ->
@@ -127,15 +121,21 @@ live_rayforce_client(Executable) ->
             true = port_command(Process, Script),
             ?assertEqual({0, <<>>}, collect_port(Process, []))
         after
-            case erlang:port_info(Process) of
-                undefined -> ok;
-                _ ->
-                    {os_pid, OsPid} = erlang:port_info(Process, os_pid),
-                    _ = os:cmd("kill -TERM " ++ integer_to_list(OsPid)),
-                    port_close(Process)
-            end
+            stop_process(Process)
         end
     after rayforce_ipc_server:stop(Server)
+    end.
+
+stop_process(Process) ->
+    case erlang:port_info(Process, os_pid) of
+        {os_pid, OsPid} when is_integer(OsPid) ->
+            _ = os:cmd("kill -TERM " ++ integer_to_list(OsPid)),
+            ok;
+        _ -> ok
+    end,
+    try erlang:port_close(Process) of
+        true -> ok
+    catch error:badarg -> ok
     end.
 
 bare_atom({atom_flags, _, Value}) -> Value;

@@ -66,5 +66,5 @@ quote(Value) -> call(<<"quote">>, [Value]).
 
 timestamp_from_unix_ns(UnixNs) when is_integer(UnixNs) ->
     {timestamp, UnixNs - ?UNIX_EPOCH_OFFSET_NS}.
-timestamp_to_unix_ns({timestamp, Ns}) when is_integer(Ns), Ns > -(1 bsl 63), Ns < (1 bsl 63) ->
+timestamp_to_unix_ns({timestamp, Ns}) when is_integer(Ns), abs(Ns) < (1 bsl 63) ->
     Ns + ?UNIX_EPOCH_OFFSET_NS.

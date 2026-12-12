@@ -72,6 +72,18 @@ Run `rebar3 eunit`. With `rayforce` on PATH, the suite also tests Erlang
 calls to a real Rayforce server and a Rayforce history request to the
 Erlang server.
 
+### ELP pre-commit checks
+
+Install Erlang Language Platform (`elp`) and enable the tracked hook once
+per clone:
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The hook checks the staged snapshot with ELP, including Erlang compiler
+and Eqwalizer diagnostics. Warnings and errors block the commit.
+
 ## License
 
 [ISC](LICENSE).
