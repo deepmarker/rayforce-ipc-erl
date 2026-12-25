@@ -5,7 +5,6 @@
     {modules, []},
     {registered, []},
     {applications, [kernel, stdlib]},
-    {maintainers, ["Vincent Bernardoff <vb@luminar.eu.org>"]},
     {links, [{"GitHub", "https://github.com/deepmarker/rayforce-ipc-erl"}]},
     {build_tools, ["rebar3"]}
 ]}.
