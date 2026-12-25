@@ -1,6 +1,6 @@
 {application, rayforce_ipc, [
     {description, "Rayforce IPC wire v4 client and server"},
-    {vsn, "0.1.0"},
+    {vsn, "0.1.1"},
     {licenses, ["ISC"]},
     {modules, []},
     {registered, []},
