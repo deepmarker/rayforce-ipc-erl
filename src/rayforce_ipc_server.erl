@@ -4,8 +4,9 @@
 -export([start_link/2, port/1, stop/1]).
 -export([init/1, handle_call/3, handle_cast/2, terminate/2]).
 
--type handler() :: fun((rayforce_ipc_wire:message_type(), rayforce_ipc_value:value()) ->
-    rayforce_ipc_value:value()).
+-type handler() :: fun(
+    (rayforce_ipc_wire:message_type(), rayforce_ipc_value:value()) -> rayforce_ipc_value:value()
+).
 
 -spec start_link(map(), handler()) -> gen_server:start_ret().
 start_link(Options, Handler) when is_map(Options), is_function(Handler, 2) ->
@@ -17,14 +18,22 @@ stop(Server) -> gen_server:stop(Server).
 init({Options, Handler}) ->
     Ip = maps:get(ip, Options, {127, 0, 0, 1}),
     Port = maps:get(port, Options, 0),
-    ListenOptions = [binary, {active, false}, {ip, Ip}, {reuseaddr, true},
-                     {nodelay, true}, {send_timeout, 5000}, {send_timeout_close, true}],
+    ListenOptions = [
+        binary,
+        {active, false},
+        {ip, Ip},
+        {reuseaddr, true},
+        {nodelay, true},
+        {send_timeout, 5000},
+        {send_timeout_close, true}
+    ],
     case gen_tcp:listen(Port, ListenOptions) of
         {ok, Listen} ->
             {ok, BoundPort} = inet:port(Listen),
             Acceptor = spawn_link(fun() -> accept(Listen, Handler) end),
             {ok, {Listen, BoundPort, Acceptor}};
-        {error, Reason} -> {stop, Reason}
+        {error, Reason} ->
+            {stop, Reason}
     end.
 
 handle_call(port, _From, State = {_, Port, _}) -> {reply, Port, State};
@@ -41,12 +50,17 @@ accept(Listen, Handler) ->
         {ok, Socket} ->
             Peer = spawn_link(fun() -> await_socket(Handler) end),
             case gen_tcp:controlling_process(Socket, Peer) of
-                ok -> Peer ! {accepted, Socket};
-                {error, _} -> Peer ! close, gen_tcp:close(Socket)
+                ok ->
+                    Peer ! {accepted, Socket};
+                {error, _} ->
+                    Peer ! close,
+                    gen_tcp:close(Socket)
             end,
             accept(Listen, Handler);
-        {error, closed} -> ok;
-        {error, Reason} -> exit({accept, Reason})
+        {error, closed} ->
+            ok;
+        {error, Reason} ->
+            exit({accept, Reason})
     end.
 
 await_socket(Handler) ->
@@ -59,11 +73,14 @@ await_socket(Handler) ->
                             ok when Version =:= 4 -> serve(Socket, Handler);
                             _ -> ok
                         end;
-                    _ -> ok
+                    _ ->
+                        ok
                 end
-            after gen_tcp:close(Socket)
+            after
+                gen_tcp:close(Socket)
             end;
-        close -> ok
+        close ->
+            ok
     end.
 
 serve(Socket, Handler) ->
@@ -77,11 +94,13 @@ serve(Socket, Handler) ->
         {ok, async, Value} ->
             _ = invoke(Handler, async, Value),
             serve(Socket, Handler);
-        _ -> ok
+        _ ->
+            ok
     end.
 
 invoke(Handler, Type, Value) ->
-    try Handler(Type, Value)
+    try
+        Handler(Type, Value)
     catch
         Class:Reason:Stack ->
             logger:error("Rayforce handler failed: ~p:~p ~p", [Class, Reason, Stack]),

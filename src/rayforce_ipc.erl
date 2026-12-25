@@ -1,6 +1,15 @@
 -module(rayforce_ipc).
--export([connect/3, close/1, request/3, send_async/2, recv/2, call/2, quote/1,
-         timestamp_from_unix_ns/1, timestamp_to_unix_ns/1]).
+-export([
+    connect/3,
+    close/1,
+    request/3,
+    send_async/2,
+    recv/2,
+    call/2,
+    quote/1,
+    timestamp_from_unix_ns/1,
+    timestamp_to_unix_ns/1
+]).
 
 -define(UNIX_EPOCH_OFFSET_NS, 946684800000000000).
 
@@ -8,15 +17,24 @@
     {ok, gen_tcp:socket()} | {error, term()}.
 connect(Host, Port, Timeout) ->
     Deadline = rayforce_ipc_wire:deadline(Timeout),
-    Options = [binary, {active, false}, {nodelay, true},
-               {send_timeout, Timeout}, {send_timeout_close, true}],
+    Options = [
+        binary,
+        {active, false},
+        {nodelay, true},
+        {send_timeout, Timeout},
+        {send_timeout_close, true}
+    ],
     case gen_tcp:connect(Host, Port, Options, rayforce_ipc_wire:remaining(Deadline)) of
         {ok, Socket} ->
             case handshake(Socket, Deadline) of
-                ok -> {ok, Socket};
-                Error -> gen_tcp:close(Socket), Error
+                ok ->
+                    {ok, Socket};
+                Error ->
+                    gen_tcp:close(Socket),
+                    Error
             end;
-        Error -> Error
+        Error ->
+            Error
     end.
 
 handshake(Socket, Deadline) ->
@@ -28,7 +46,8 @@ handshake(Socket, Deadline) ->
                 {ok, <<Version, _>>} -> {error, {wire_version, Version}};
                 Error -> Error
             end;
-        Error -> Error
+        Error ->
+            Error
     end.
 
 close(Socket) -> gen_tcp:close(Socket).
@@ -44,21 +63,30 @@ request(Socket, Value, Timeout) ->
 
 await_response(Socket, Deadline) ->
     case rayforce_ipc_wire:recv(Socket, Deadline) of
-        {ok, response, {error, Code, Message}} -> {error, {remote, Code, Message}};
-        {ok, response, Value} -> {ok, Value};
+        {ok, response, {error, Code, Message}} ->
+            {error, {remote, Code, Message}};
+        {ok, response, Value} ->
+            {ok, Value};
         {ok, async, Value} ->
             self() ! {rayforce_ipc, Socket, Value},
             await_response(Socket, Deadline);
-        {ok, sync, _} -> close(Socket), {error, unexpected_sync_request};
-        Error -> close(Socket), Error
+        {ok, sync, _} ->
+            close(Socket),
+            {error, unexpected_sync_request};
+        Error ->
+            close(Socket),
+            Error
     end.
 
 send_async(Socket, Value) -> rayforce_ipc_wire:send(Socket, async, Value).
 
 recv(Socket, Timeout) ->
     case rayforce_ipc_wire:recv(Socket, rayforce_ipc_wire:deadline(Timeout)) of
-        {ok, _, _} = Message -> Message;
-        Error -> close(Socket), Error
+        {ok, _, _} = Message ->
+            Message;
+        Error ->
+            close(Socket),
+            Error
     end.
 
 call(Name, Args) -> {list, [{sym, Name} | Args]}.

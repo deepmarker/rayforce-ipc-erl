@@ -6,6 +6,11 @@ if ! command -v elp >/dev/null 2>&1; then
     exit 1
 fi
 
+if ! command -v rebar3 >/dev/null 2>&1; then
+    echo "pre-commit: install rebar3 to run checks." >&2
+    exit 1
+fi
+
 scratch_root="$HOME/.cache/codex/scratch"
 mkdir -p "$scratch_root"
 scratch=$(mktemp -d "$scratch_root/rayforce-elp-hook.XXXXXX")
@@ -19,6 +24,8 @@ tree=$(git write-tree)
 git archive --format=tar -o "$scratch/index.tar" "$tree"
 tar -xf "$scratch/index.tar" -C "$scratch/project"
 
+# Run elp first: the fmt check below fetches erlfmt into _build/fmt,
+# which elp would otherwise lint as project sources.
 if ! elp --color never lint --project "$scratch/project" --rebar --no-connect \
     --include-erlc-diagnostics --include-eqwalizer-diagnostics \
     --severity warning --format json >"$scratch/diagnostics"; then
@@ -29,5 +36,11 @@ fi
 # ELP can return success when it reports warnings.
 if [ -s "$scratch/diagnostics" ]; then
     cat "$scratch/diagnostics" >&2
+    exit 1
+fi
+
+# Format check: erlfmt must agree with the staged files.
+if ! (cd "$scratch/project" && rebar3 as fmt fmt --check); then
+    echo "pre-commit: run 'rebar3 as fmt fmt --write' to fix formatting." >&2
     exit 1
 fi

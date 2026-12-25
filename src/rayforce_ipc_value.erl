@@ -2,20 +2,43 @@
 -export([encode/1, decode/1]).
 -export_type([value/0]).
 
--type scalar_type() :: bool | u8 | i16 | i32 | i64 | f32 | f64 |
-    date | time | timestamp | guid | sym | str | timespan.
+-type scalar_type() ::
+    bool
+    | u8
+    | i16
+    | i32
+    | i64
+    | f32
+    | f64
+    | date
+    | time
+    | timestamp
+    | guid
+    | sym
+    | str
+    | timespan.
 -type scalar() :: integer() | float() | boolean() | binary() | {bits, non_neg_integer()}.
--type value() :: null | boolean() | integer() | float() | binary() |
-    {scalar_type(), scalar()} | {atom_flags, 1..255, value()} |
-    {vector, scalar_type(), [scalar()]} | {bytes, binary()} |
-    {list, [value()]} | {dict, value(), value()} |
-    {table, [{binary(), value()}]} | {error, binary(), binary()}.
+-type value() ::
+    null
+    | boolean()
+    | integer()
+    | float()
+    | binary()
+    | {scalar_type(), scalar()}
+    | {atom_flags, 1..255, value()}
+    | {vector, scalar_type(), [scalar()]}
+    | {bytes, binary()}
+    | {list, [value()]}
+    | {dict, value(), value()}
+    | {table, [{binary(), value()}]}
+    | {error, binary(), binary()}.
 
 -define(MAX_DEPTH, 64).
 
 -spec encode(value()) -> {ok, iolist()} | {error, term()}.
 encode(Value) ->
-    try {ok, encode_value(Value, ?MAX_DEPTH)}
+    try
+        {ok, encode_value(Value, ?MAX_DEPTH)}
     catch
         throw:{value, Reason} -> {error, Reason};
         error:badarg -> {error, invalid_value}
@@ -28,20 +51,27 @@ decode(Bytes) ->
             {Value, <<>>} -> {ok, Value};
             {_, _} -> {error, trailing_bytes}
         end
-    catch throw:{value, Reason} -> {error, Reason}
+    catch
+        throw:{value, Reason} -> {error, Reason}
     end.
 
 invalid(Reason) -> throw({value, Reason}).
 
-encode_value(_, 0) -> invalid(nesting_limit);
-encode_value(null, _) -> <<126>>;
+encode_value(_, 0) ->
+    invalid(nesting_limit);
+encode_value(null, _) ->
+    <<126>>;
 encode_value(Value, Depth) when is_boolean(Value) -> encode_value({bool, Value}, Depth);
 encode_value(Value, Depth) when is_integer(Value) -> encode_value({i64, Value}, Depth);
 encode_value(Value, Depth) when is_float(Value) -> encode_value({f64, Value}, Depth);
 encode_value(Value, Depth) when is_binary(Value) -> encode_value({str, Value}, Depth);
-encode_value({atom_flags, Flags, {Type, Scalar}}, _) when is_integer(Flags), Flags band 255 =:= Flags ->
+encode_value({atom_flags, Flags, {Type, Scalar}}, _) when
+    is_integer(Flags), Flags band 255 =:= Flags
+->
     atom_value(Type, Scalar, Flags);
-encode_value({error, Code, Message}, _) when is_binary(Code), byte_size(Code) =< 7, is_binary(Message) ->
+encode_value({error, Code, Message}, _) when
+    is_binary(Code), byte_size(Code) =< 7, is_binary(Message)
+->
     Size = min(byte_size(Message), 255),
     Pad = (7 - byte_size(Code)) * 8,
     [<<127, Code/binary, 0:Pad, 0, Size>>, binary:part(Message, 0, Size)];
@@ -54,29 +84,45 @@ encode_value({vector, Type, Values}, _) when is_list(Values) ->
 encode_value({dict, Keys, Values}, Depth) ->
     [<<99, 0>>, encode_value(Keys, Depth - 1), encode_value(Values, Depth - 1)];
 encode_value({table, Columns}, Depth) when is_list(Columns) ->
-    case lists:all(fun({Name, _}) -> is_binary(Name); (_) -> false end, Columns) of
+    case
+        lists:all(
+            fun
+                ({Name, _}) -> is_binary(Name);
+                (_) -> false
+            end,
+            Columns
+        )
+    of
         true -> ok;
         false -> invalid(invalid_table_columns)
     end,
     {Names, Values} = lists:unzip(Columns),
     validate_columns(Names, Values),
     [<<98, 0>>, vector(sym, Names), encode_value({list, Values}, Depth - 1)];
-encode_value({Type, Scalar}, _) -> atom_value(Type, Scalar, 0);
-encode_value(_, _) -> invalid(invalid_value).
+encode_value({Type, Scalar}, _) ->
+    atom_value(Type, Scalar, 0);
+encode_value(_, _) ->
+    invalid(invalid_value).
 
 header(Tag, Attrs, Length) -> <<Tag, Attrs, Length:64/little-unsigned>>.
 
 vector(Type, Values) ->
     {Tag, _, _} = type(Type),
-    Attrs = case Type of sym -> 3; _ -> 0 end,
+    Attrs =
+        case Type of
+            sym -> 3;
+            _ -> 0
+        end,
     [header(Tag, Attrs, length(Values)), [encode_scalar(Type, V) || V <- Values]].
 
 atom_value(Type, Scalar, Flags) ->
     {Tag, _, _} = type(Type),
     [<<(-Tag):8/signed, Flags>>, encode_scalar(Type, Scalar)].
 
-encode_scalar(bool, true) -> <<1>>;
-encode_scalar(bool, false) -> <<0>>;
+encode_scalar(bool, true) ->
+    <<1>>;
+encode_scalar(bool, false) ->
+    <<0>>;
 encode_scalar(sym, Name) when is_binary(Name) ->
     case binary:match(Name, <<0>>) of
         nomatch -> [Name, <<0>>];
@@ -84,7 +130,8 @@ encode_scalar(sym, Name) when is_binary(Name) ->
     end;
 encode_scalar(str, Value) when is_binary(Value) ->
     [<<(byte_size(Value)):64/little-unsigned>>, Value];
-encode_scalar(guid, <<_:128>> = Value) -> Value;
+encode_scalar(guid, <<_:128>> = Value) ->
+    Value;
 encode_scalar(Type, Value) ->
     case type(Type) of
         {_, Bytes, integer} when is_integer(Value) ->
@@ -99,18 +146,24 @@ encode_scalar(Type, Value) ->
         {_, Bytes, float} when is_tuple(Value) ->
             Bits = Bytes * 8,
             case Value of
-                {bits, N} when is_integer(N), N >= 0, N < (1 bsl Bits) -> <<N:Bits/little-unsigned>>;
-                _ -> invalid({invalid_scalar, Type})
+                {bits, N} when is_integer(N), N >= 0, N < (1 bsl Bits) ->
+                    <<N:Bits/little-unsigned>>;
+                _ ->
+                    invalid({invalid_scalar, Type})
             end;
-        _ -> invalid({invalid_scalar, Type})
+        _ ->
+            invalid({invalid_scalar, Type})
     end.
 
-decode_value(_, 0) -> invalid(nesting_limit);
-decode_value(<<126, Rest/binary>>, _) -> {null, Rest};
+decode_value(_, 0) ->
+    invalid(nesting_limit);
+decode_value(<<126, Rest/binary>>, _) ->
+    {null, Rest};
 decode_value(<<127, Code:7/binary, 0, Len, Text:Len/binary, Rest/binary>>, _) ->
     {Name, _} = cstring(<<Code/binary, 0>>),
     {{error, Name, Text}, Rest};
-decode_value(<<127, _/binary>>, _) -> invalid(unsupported_or_truncated_error);
+decode_value(<<127, _/binary>>, _) ->
+    invalid(unsupported_or_truncated_error);
 decode_value(<<Tag:8/signed, Flags, Rest/binary>>, _) when Tag < 0 ->
     Type = type_name(-Tag),
     {Value, Tail} = decode_scalar(Type, Rest),
@@ -130,9 +183,11 @@ decode_value(<<98, _Attrs, Rest/binary>>, Depth) ->
                 {{list, Values}, Tail} ->
                     validate_columns(Names, Values),
                     {{table, lists:zip(Names, Values)}, Tail};
-                _ -> invalid(invalid_table_columns)
+                _ ->
+                    invalid(invalid_table_columns)
             end;
-        _ -> invalid(invalid_table_schema)
+        _ ->
+            invalid(invalid_table_schema)
     end;
 decode_value(<<Tag, _Attrs, Count:64/little-unsigned, Rest/binary>>, Depth) ->
     case Tag of
@@ -148,21 +203,28 @@ decode_value(<<Tag, _Attrs, Count:64/little-unsigned, Rest/binary>>, Depth) ->
             {Values, Tail} = decode_items(Count, Rest, MinSize, fun(B) -> decode_scalar(Type, B) end),
             {{vector, Type, Values}, Tail}
     end;
-decode_value(_, _) -> invalid(truncated_value).
+decode_value(_, _) ->
+    invalid(truncated_value).
 
 decode_items(Count, Bytes, MinSize, Decode) when Count =< byte_size(Bytes) div MinSize ->
     collect_items(Count, Bytes, Decode, []);
-decode_items(_, _, _, _) -> invalid(truncated_vector).
+decode_items(_, _, _, _) ->
+    invalid(truncated_vector).
 
-collect_items(0, Bytes, _, Acc) -> {lists:reverse(Acc), Bytes};
+collect_items(0, Bytes, _, Acc) ->
+    {lists:reverse(Acc), Bytes};
 collect_items(Count, Bytes, Decode, Acc) ->
     {Value, Rest} = Decode(Bytes),
     collect_items(Count - 1, Rest, Decode, [Value | Acc]).
 
-decode_scalar(sym, Bytes) -> cstring(Bytes);
-decode_scalar(str, <<Size:64/little-unsigned, Rest/binary>>) -> take_bytes(Size, Rest);
-decode_scalar(guid, Bytes) -> take_bytes(16, Bytes);
-decode_scalar(bool, <<Value, Rest/binary>>) -> {Value =/= 0, Rest};
+decode_scalar(sym, Bytes) ->
+    cstring(Bytes);
+decode_scalar(str, <<Size:64/little-unsigned, Rest/binary>>) ->
+    take_bytes(Size, Rest);
+decode_scalar(guid, Bytes) ->
+    take_bytes(16, Bytes);
+decode_scalar(bool, <<Value, Rest/binary>>) ->
+    {Value =/= 0, Rest};
 decode_scalar(Type, Bytes) ->
     {_, Size, Kind} = type(Type),
     Bits = Size * 8,
@@ -185,13 +247,16 @@ cstring(Bytes) ->
         {Size, 1} ->
             <<Value:Size/binary, 0, Rest/binary>> = Bytes,
             {Value, Rest};
-        nomatch -> invalid(unterminated_symbol)
+        nomatch ->
+            invalid(unterminated_symbol)
     end.
 
 validate_columns(Names, Values) ->
-    case length(Names) =:= length(Values)
-         andalso length(lists:usort(Names)) =:= length(Names)
-         andalso length(lists:usort([column_length(V) || V <- Values])) =< 1 of
+    case
+        length(Names) =:= length(Values) andalso
+            length(lists:usort(Names)) =:= length(Names) andalso
+            length(lists:usort([column_length(V) || V <- Values])) =< 1
+    of
         true -> ok;
         false -> invalid(invalid_table_columns)
     end.
